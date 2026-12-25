@@ -1,0 +1,183 @@
+<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>ARND-5 / Depth viewer</title><style>body{background:#091420;color:#dff;font:16px system-ui;margin:5vw auto;max-width:860px;padding:12px}canvas{width:100%;image-rendering:pixelated;background:black;margin:20px 0}button,select{padding:10px;border-radius:5px;background:#22425b;color:white;border:none;margin:3px;font-size:16px}input{width:100%;accent-color:cyan}</style><b>ARND-5 &nbsp; / &nbsp; 3D model viewer</b><p><select id="model"></select> <select id="side"><option>All screens</option><option>Front</option><option>Middle</option><option>Rear</option></select> <button id="pause">Pause</button><canvas width="128" height="48" id="view"></canvas><input type="range" id="slider" min="0" max="12.083" step=".01" value="0"><p>Drag to rotate. White, cyan and blue show the front, middle and rear depth bands. The OLEDs themselves are monochrome.<script>const {sin:sinf,sin,cos:cosf,max:fmaxf,abs:fabsf,trunc:int,PI}=Math,TWO_PI=2*PI,float=Number;
+let planes,clip=0;
+function point3(x,y,z){let u=Math.round(x+64),v=Math.round(y+24);if(u>=0&&u<128&&v>=0&&v<48)planes[z>5?0:z<-5?2:1][u+v*128]=255;else clip=Math.max(clip,Math.abs(y))}
+function draw(id,t){planes=Array.from({length:3},()=>new Uint8Array(6144));renderScene(id,t);return planes}
+let cy3,sy3,cp3,sp3,mag3;
+function beam(x,y,z,a,b,c){
+  let d=z*cy3+x*sy3,e=c*cy3+a*sy3;
+  let nearZ=d*cp3-y*sp3,farZ=e*cp3-b*sp3;
+  let k=1/(145-nearZ),m=1/(145-farZ);
+  let u=(x*cy3-z*sy3)*145*mag3*k,v=(y*cp3+d*sp3)*145*mag3*k;
+  let du=(a*cy3-c*sy3)*145*mag3*m-u,dv=(b*cp3+e*sp3)*145*mag3*m-v;
+  let n=1+int(1.5*fmaxf(fabsf(du),fabsf(dv)));
+  for(let i=0;i<=n;i++){
+    let f=float(i)/n,depth=145-1/(k+(m-k)*f);
+    point3(u+du*f,v+dv*f,depth);
+  }
+}
+// A tapered rectangular solid with independent roof heights at each end.
+function loft(x,a,y,b,base,w,r){
+  for(let s=-1;s<=1;s+=2){
+    beam(x,y,s*w,a,b,s*r);beam(x,base,s*w,a,base,s*r);
+    beam(x,y,s*w,x,base,s*w);beam(a,b,s*r,a,base,s*r);
+  }
+  beam(x,y,-w,x,y,w);beam(a,b,-r,a,b,r);
+  beam(x,base,-w,x,base,w);beam(a,base,-r,a,base,r);
+}
+function rim(x,y,z,r,t){
+  for(let i=0;i<20;i++){
+    let a=i*PI/10,b=(i+1)*PI/10;
+    beam(x+r*cosf(a),y+r*sinf(a),z,x+r*cosf(b),y+r*sinf(b),z);
+    if(i%5==0) beam(x,y,z,x+r*cosf(a+t),y+r*sinf(a+t),z);
+  }
+}
+function coupe(t){
+  loft(-34,32,-3,0,6,11,10);
+  loft(-20,-11,-2,-11,-2,10,8);
+  loft(-11,5,-11,-11,-2,8,8);
+  loft(5,18,-11,-1,-1,8,10);
+  for(let s=-1;s<=1;s+=2){
+    rim(-22,6,s*12,6,5*t);rim(22,6,s*12,6,5*t);
+    beam(-29,-3,s*9,-30,-8,s*9);
+    beam(32,2,s*4,32,2,s*9);
+    beam(-3,-11,s*8,-3,-2,s*10);
+  }
+  beam(-30,-8,-14,-30,-8,14);beam(32,5,-7,32,5,7);
+}
+function manta(t){
+  // A flexible shark with elliptical ribs, a swept tail and paired fins.
+  for(let i=0;i<16;i++){
+    let x=32-i*4,a=x-4,r=8*sinf(PI*i/18),b=8*sinf(PI*(i+1)/18);
+    let z=sin(t*4+i*.34)*i*i*.031,c=sin(t*4+(i+1)*.34)*(i+1)*(i+1)*.031;
+    for(let j=0;j<8;j++){
+      let h=j*PI/4;
+      if(j%2==0) beam(x,r*cosf(h),z+r*sinf(h),a,b*cosf(h),c+b*sinf(h));
+      if(i==5||i==11) beam(x,r*cosf(h),z+r*sinf(h),x,r*cosf(h+PI/4),z+r*sinf(h+PI/4));
+    }
+    if(i==15) for(let s=-1;s<=1;s+=2){
+      beam(a,b*s,c,-40,13*s,c*1.6);beam(-40,13*s,c*1.6,-35,0,c*1.25);
+    }
+  }
+  beam(4,-7,0,-7,-17,0);beam(-7,-17,0,-10,-7,0);
+  for(let s=-1;s<=1;s+=2){
+    beam(8,3,6*s,-9,7,21*s);beam(-9,7,21*s,-3,4,6*s);
+    beam(20,-2,4*s,22,-2,4*s);
+  }
+}
+function loco(t){
+  loft(-29,28,2,2,5,9,9);loft(-28,-10,-14,-14,2,9,9);
+  loft(-10,24,-7,-7,2,7,7);loft(14,20,-14,-14,-7,4,4);
+  for(let s=-1;s<=1;s+=2){
+    for(let i=0;i<4;i++) rim(-21+14*i,8,10*s,5,t*4);
+    beam(-21+3*cosf(4*t),8+3*sinf(4*t),11*s,21+3*cosf(4*t),8+3*sinf(4*t),11*s);
+    beam(-24,-10,s*9,-14,-10,s*9);beam(-24,-10,s*9,-24,-4,s*9);
+    beam(-14,-10,s*9,-14,-4,s*9);beam(-24,-4,s*9,-14,-4,s*9);
+  }
+}
+function propPlane(t){
+  loft(-33,9,0,-5,4,2,6);loft(9,25,-5,-3,4,6,4);
+  loft(-5,8,-1,-1,1,34,34);loft(-30,-23,0,0,1,13,13);
+  beam(-33,1,0,-32,-10,0);beam(-32,-10,0,-22,0,0);
+  for(let j=0;j<3;j++){
+    let h=t*8+j*TWO_PI/3;
+    beam(26,0,0,26,14*cosf(h),14*sinf(h));
+    beam(26,14*cosf(h),14*sinf(h),26,9*cosf(h+.2),9*sinf(h+.2));
+  }
+}
+function wings3(t){
+  beam(-15,0,0,14,0,0);
+  for(let s=-1;s<=1;s+=2){
+    beam(13,0,0,21,-3,s*6);
+    for(let j=-1;j<=1;j+=2){
+      let flap=.31+.58*sinf(3*t+j*.28);
+      for(let i=0;i<32;i++){
+        let a=i*PI/16,b=(i+1)*PI/16;
+        let r=(14+12*cosf(a))*(1+j*.18),q=(14+12*cosf(b))*(1+j*.18);
+        let x=j*(6+.43*r)+11*sinf(a),u=j*(6+.43*q)+11*sinf(b);
+        beam(x,-r*sinf(flap)+4,s*r*cosf(flap),u,-q*sinf(flap)+4,s*q*cosf(flap));
+        if(i%8==0) beam(j*4,0,0,x,-r*sinf(flap)+4,s*r*cosf(flap));
+      }
+    }
+  }
+}
+function mill3(t){
+  loft(-9,9,-8,-8,17,8,8);
+  for(let s=-1;s<=1;s+=2) for(let j=-1;j<=1;j+=2)
+    beam(s*9,-8,j*8,0,-17,0);
+  beam(0,-4,0,0,-4,12);
+  for(let j=0;j<4;j++){
+    let a=j*PI/2+t*1.7,x=cosf(a),y=sinf(a);
+    beam(0,-4,12,17*x,17*y-4,12);
+    beam(17*x,17*y-4,12,17*x-4*y,17*y-4+4*x,12);
+    beam(17*x-4*y,17*y-4+4*x,12,6*x,6*y-4,12);
+  }
+}
+function ship3(t){
+  for(let s=-1;s<=1;s+=2){
+    beam(-29,7,s*10,12,7,s*10);beam(12,7,s*10,33,7,0);
+    beam(-29,7,s*10,-21,15,0);beam(12,7,s*10,18,15,0);
+    beam(18,15,0,33,7,0);
+  }
+  beam(-29,7,-10,-29,7,10);beam(-21,15,0,18,15,0);
+  beam(-4,7,0,-4,-20,0);
+  for(let j=-1;j<=1;j+=2){
+    let a=-4+j*21,b=j*6+3*sinf(2*t);
+    beam(-4,-18,0,a,4,b);beam(a,4,b,-4,4,0);
+    beam(-4,-9,0,a,4,b);
+  }
+}
+function keep3(t){
+  loft(-15,15,0,0,13,13,13);
+  for(let i=-1;i<=1;i+=2) for(let j=-1;j<=1;j+=2){
+    let x=15*i,z=13*j;
+    for(let k=0;k<4;k++){
+      let a=PI*.25+k*PI/2,b=a+PI/2,u=x+6*cosf(a),v=z+6*sinf(a);
+      beam(u,-8,v,u,13,v);beam(u,-8,v,x,-17,z);
+      beam(u,-8,v,x+6*cosf(b),-8,z+6*sinf(b));
+    }
+  }
+  beam(0,0,0,0,-19,0);beam(0,-19,0,10,-16,4*sinf(t*4));beam(10,-16,4*sinf(t*4),0,-13,0);
+}
+function carnival(t){
+  for(let s=-1;s<=1;s+=2){
+    rim(0,-2,6*s,17,t*.55);
+    for(let j=-1;j<=1;j+=2) beam(0,-2,6*s,12*j,20,9*s);
+  }
+  for(let i=0;i<10;i++){
+    let a=t*.55+i*PI/5,x=17*cosf(a),y=17*sinf(a)-2;
+    beam(x,y,-6,x,y,6);beam(x,y,-2,x,y+4,-2);
+    beam(x-2,y+4,-2,x+2,y+4,-2);beam(x-2,y+4,2,x+2,y+4,2);
+    beam(x,y,2,x,y+4,2);
+  }
+}
+function renderScene(id,t){
+  
+  let yaw=.42+t*.52,pitch=.29+.09*sinf(t*1.3);
+  mag3=1;
+  if(id==1) mag3=1.0,pitch=.25+.05*sinf(t);
+  if(id==2){mag3=.88;pitch=.15;}
+  if(id==3) mag3=.93;
+  if(id==4){pitch=.34+.08*sinf(t);mag3=.85;}
+  if(id==5){pitch=.66;mag3=.61;}
+  if(id==6||id==8) mag3=.87;
+  if(id==7){pitch=.19+.07*sinf(2*t);mag3=.9;}
+  if(id==9) mag3=.9;
+  cy3=cosf(yaw);sy3=sinf(yaw);cp3=cosf(pitch);sp3=sinf(pitch);
+  switch(id){
+    case 1:coupe(t);break;
+    case 2:manta(t);break;
+    case 3:loco(t);break;
+    case 4:propPlane(t);break;
+    case 5:wings3(t);break;
+    case 6:mill3(t);break;
+    case 7:ship3(t);break;
+    case 8:keep3(t);break;
+    case 9:carnival(t);break;
+  }
+}
+
+const ctx=view.getContext('2d');let t=0,last=0,run=true;
+'Coupe,Shark,Locomotive,Prop plane,Butterfly,Windmill,Sailboat,Castle,Ferris wheel'.split(',').forEach((s,i)=>model.add(new Option((i+1)+'  '+s,i+1)))
+function play(b){run=b;pause.textContent=b?'Pause':'Play'}
+pause.onclick=()=>play(!run);slider.oninput=()=>{play(false);t=+slider.value}
+function tick(ms){if(run)t+=Math.min(.1,(ms-last)*.001);last=ms;slider.value=t%12.083;draw(+model.value,t);ctx.clearRect(0,0,128,48);for(let j=2;j>=0;j--){if(side.selectedIndex&&side.selectedIndex!=j+1)continue;ctx.fillStyle=['#eaffff','#23def9','#307ffc'][j];planes[j].forEach((v,i)=>{if(v)ctx.fillRect(i%128,i>>7,1,1)})}requestAnimationFrame(tick)}tick(0)</script>

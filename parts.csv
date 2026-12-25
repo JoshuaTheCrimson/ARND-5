@@ -1,0 +1,11 @@
+Quantity,Part,Specification
+1,Development board,Freenove ESP32-S3 WROOM
+3,Transparent OLED with adapter,1.51 inch SSD1309 128x56 I2C Type B 3.3V
+1,Keypad,ZRX-543 passive 4x4 eight contacts
+1,Breadboard,Power rails
+1,USB cable,Data capable
+12,OLED leads,Short flexible wire
+8,Keypad jumpers,Match connector
+2,Rail jumpers,3V3 and GND
+1 set,Panel supports,Nonconductive spacers
+0-6,Pull-up resistors,4.7k only where missing

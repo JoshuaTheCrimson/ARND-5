@@ -1,0 +1,274 @@
+<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>ARND-5 / Depth viewer</title><style>body{background:#091420;color:#dff;font:16px system-ui;margin:5vw auto;max-width:860px;padding:12px}canvas{width:100%;image-rendering:pixelated;background:black;margin:20px 0}button,select{padding:10px;border-radius:5px;background:#22425b;color:white;border:none;margin:3px;font-size:16px}input{width:100%;accent-color:cyan}</style><b>ARND-5 &nbsp; / &nbsp; Afterglow</b><p><select id="model"></select> <select id="side"><option>All screens</option><option>Front</option><option>Middle</option><option>Rear</option></select> <select id="tone"><option>OLED blue</option><option>Depth colors</option><option>Synthwave concept</option></select> <button id="pause">Pause</button><canvas width="128" height="48" id="view"></canvas><input type="range" id="slider" min="0" max="16" step=".01" value="0"><p>Drag to scrub time. In depth mode, white, cyan and blue show the front, middle and rear depth bands. The synthwave palette is preview-only. The OLEDs are monochrome.<script>const {tanh:tanhf,atan2,abs,sqrt:sqrtf,min:fminf,exp:expf,sin:sinf,sin,cos:cosf,max:fmaxf,abs:fabsf,trunc:int,PI}=Math,TWO_PI=2*PI,float=Number,fmodf=(a,b)=>a%b;
+let planes,clip=0;
+function point3(x,y,z){let u=Math.round(x+64),v=Math.round(y+24);if(u>=0&&u<128&&v>=0&&v<48)planes[z>5?0:z<-5?2:1][u+v*128]=255;else clip=Math.max(clip,Math.abs(y))}
+function draw(id,t){planes=Array.from({length:3},()=>new Uint8Array(6144));renderScene(id,t);return planes}
+let tiltC,tiltS,pitchC,pitchS;
+function planet(x,y,z){
+  let h=y*pitchC+z*pitchS;
+  point3(x*tiltC+h*tiltS,h*tiltC-x*tiltS,z*pitchC-y*pitchS);
+}
+function saturn(t){
+  
+  let tilt=.29+.095*sinf(.45*t),pitch=.27+.095*cosf(.61*t);
+  tiltC=cosf(tilt);tiltS=sinf(tilt);pitchC=cosf(pitch);pitchS=sinf(pitch);
+  // Globe meridians and latitude circles
+  for(let j=0;j<5;j++){
+    let lon=t*.58+j*PI/5, c=cosf(lon),s=sinf(lon);
+    let lat=(j-2)*.51,r=14*cosf(lat),h=14*sinf(lat);
+    for(let i=0;i<180;i++){
+      let a=i*TWO_PI/180,x=cosf(a),y=sinf(a);
+      planet(14*x*c,14*y,14*x*s);
+      planet(r*x,h,r*y);
+    }
+  }
+  // Rings split naturally between near and far glass.
+  for(let i=0;i<420;i++){
+    let a=TWO_PI*i/420, x=cosf(a),z=sinf(a);
+    planet(31*x,0,31*z);
+    if((i+int(15*t))%14<8) planet(36*x,0,36*z);
+  }
+  // A small moon with a fading dotted trail
+  for(let k=0;k<12;k++){
+    let a=1.12*t-k*.046;
+    let x=43*cosf(a),z=43*sinf(a);
+    if(k) planet(x,0,z);
+    else for(let u=-2;u<=2;u++) for(let v=-2;v<=2;v++)
+      if(u*u+v*v<=5) planet(x+u,v,z);
+  }
+  for(let i=0;i<16;i++){
+    let x=(i%2?1:-1)*(40+(i*17)%22),y=(i*23)%39-19;
+    point3(x,y,-20);
+    if(sinf(2*t+i*7)>.91) for(let k=-1;k<=1;k++){
+      point3(x+k,y,-20);point3(x,y+k,-20);
+    }
+  }
+}
+
+// Each sample selects a panel in camera space.
+function ray3(x,y,z,X,Y,Z){
+  let n=1+int(fmaxf(fabsf(X-x),fabsf(Y-y))*1.3);
+  for(let i=0;i<=n;i++){
+    let q=float(i)/n;
+    point3(x+q*(X-x),y+q*(Y-y),z+q*(Z-z));
+  }
+}
+function line2(x,y,X,Y,z){
+  ray3(x,y,z,X,Y,z);
+}
+function halo(x,y,r,h,z){
+  let n=8+int(7*fmaxf(r,h));
+  for(let i=0;i<n;i++){
+    let a=TWO_PI*i/n;
+    point3(x+r*cosf(a),y+h*sinf(a),z);
+  }
+}
+function rush(t){
+  let car=6*sinf(1.15*t)+2*sinf(2.2*t),van=5*sinf(.8*t);
+  // Venetian blind sunset
+  for(let i=-10;i<=10;i++){
+    let w=sqrtf(100-i*i);
+    if(i<0||i==1||i==2||i==5||i==8) line2(van-w,i-11,van+w,i-11,-14);
+  }
+  for(let i=-64;i<64;i++){
+    let u=fabsf(i-van);
+    if(u>11){
+      let m=fabsf(fmodf(u+3*t+7,24.)-12);
+      point3(i,-2-(m*.76+2*sinf(i*.4+t))*fminf(1,(u-11)/16),-11);
+    }
+    point3(i,-1,-9);
+  }
+  for(let k=0;k<18;k++){
+    let x=k*47%126-63,y=-22+k*29%11;
+    if(fabsf(x-van)>13) point3(x,y,-12);
+  }
+  // Ground recedes as 1/distance. Skip grid where the coupe occludes it.
+  for(let v=3;v<=24;v++){
+    let f=v/24.,c=van+(car-van)*f*f,z=v-10;
+    for(let j=-6;j<=6;j++){
+      let x=c+j*1.32*v;
+      if(j!=0 && (v<6||v>21||fabsf(x-car)>19))
+        line2(x,v-2,x+j*1.32,v-1,z);
+    }
+  }
+  for(let k=0;k<10;k++){
+    let v=25/(1+k-fmodf(t*2.4,1.));
+    if(v>24||v<5) continue;
+    for(let x=-64;x<64;x++) if(v<6||v>21||fabsf(x-car)>19) point3(x,v-1,v-10);
+  }
+  // Palms grow and cross the depth bands on approach.
+  for(let j=0;j<3;j++){
+    let q=fmodf(.46*t+j/3.,1.),r=1+q*q*17;
+    for(let s=-1;s<=1;s+=2){
+      let a=van+s*(12+3.25*r),b=-3-r*.75,z=q*30-16;
+      line2(a,r*.7,a-s*r*.19,b,z);
+      for(let k=-2;k<=2;k++){
+        let u=a-s*r*.19;
+        line2(u,b,u+k*r*.23,b-r*.33,z);
+        line2(u+k*r*.23,b-r*.33,u+k*r*.39,b+r*.11*(abs(k)-1),z);
+      }
+    }
+  }
+  for(let s=-1;s<=1;s+=2){
+    let x=car;
+    ray3(x+8*s,5,1,x+14*s,10,9);
+    line2(x+14*s,10,x+18*s,11,10);line2(x+18*s,11,x+16*s,18,11);
+    line2(x+16*s,18,x+12*s,20,12);line2(x+12*s,20,x+10*s,18,12);
+    for(let k=0;k<3;k++) line2(x+s*(6+k*3),13,x+s*(7+k*3),14,12);
+    line2(x+14*s,20,x+17*s,23,16);
+  }
+  for(let i=0;i<3;i++) line2(car-8-i*2,5+2*i,car+8+i*2,5+2*i,1+i*3);
+  line2(car-17,11,car+17,11,10);line2(car-16,18,car+16,18,12);
+  line2(car-2,15,car+2,15,12);
+}
+function abyss(t){
+  for(let j=0;j<3;j++){
+    let size=j==0?1:.4,cx=j==0?7*sinf(.8*t):(j==1?-43:43)+3*sinf(t+j);
+    let u=t*2.5+j,h=j==0?-4+3*sinf(u):5+10*sinf(t*.7+j*3);
+    let radius=size*(17+3*sinf(u)),base=j==0?0:-14;
+    for(let k=0;k<80;k++){
+      let a=k*TWO_PI/80;
+      point3(cx+radius*cosf(a),h+size*(3*sinf(a)+1.4*cosf(8*a)),base+radius*sinf(a));
+      if(k%8==0) for(let i=0;i<26;i++){
+        let b=PI*i/50;
+        point3(cx+radius*cosf(a)*cosf(b),h+size*(3*sinf(a)*cosf(b)-13*sinf(b)),base+radius*sinf(a)*cosf(b));
+      }
+    }
+    for(let k=0;k<7;k++) for(let i=0;i<23;i++){
+      let w=k-3;
+      point3(cx+radius*w*.23+size*(1+i*.1)*sinf(.43*i-u+k),h+size*(i+1+2*cosf(k)),base+size*(9*sinf(k*4+i*.12)));
+    }
+  }
+  for(let i=0;i<16;i++) halo(i*47%120-60,26-fmodf(t*7+i*17,54.),i%2,1,i%3*10-10);
+}
+function slip(t){
+  for(let i=0;i<8;i++){
+    let q=fmodf(i/8.+t*.32,1.),z=q*26-13,r=3+q*q*q*76;
+    let x=17*sinf(2*t+q*3)*(1-q),y=7*cosf(t*1.4+q*4)*(1-q);
+    for(let j=0;j<6;j++){
+      let a=j*PI/3+t*.7+q*1.4,b=a+PI/3;
+      line2(x+r*cosf(a),y+r*sinf(a),x+r*cosf(b),y+r*sinf(b),z);
+      if(j%2==0) ray3(x+r*cosf(a),y+r*sinf(a),z,x+r*1.4*cosf(a+.08),y+r*1.4*sinf(a+.08),z+3);
+    }
+  }
+  for(let j=0;j<32;j++){
+    let a=j*2.4,r=12+fmodf(j*37+t*46,55.);
+    line2(r*cosf(a),.5*r*sinf(a),(r+5)*cosf(a),.5*(r+5)*sinf(a),10);
+  }
+}
+function shrine(t){
+  let pan=6*sinf(t*.57);
+  halo(24+pan,-12,9,9,-16);
+  for(let i=-64;i<64;i++){
+    let h=5-17*expf(-.004*(i+24-pan)*(i+24-pan))+1.7*cosf(i*.21);
+    point3(i,h,-11);
+    if(h<-6)point3(i,h+3+sinf(i*.8),-11);
+  }
+  for(let j=0;j<3;j++){
+    let d=1/(1+1.45*(j+.6+.46*cosf(.7*t))),x=pan*(1-d),r=d*37,z=d*38-15;
+    for(let s=-1;s<=1;s+=2){
+      line2(x+s*r*.62,1+r*.6,x+s*r*.54,1-r*.7,z);
+      line2(x+s*r*.61,1+r*.6,x+s*r*.49,1-r*.7,z);
+      line2(x,1-r*.7,x+s*r,1-r*.78,z);line2(x+s*r,1-r*.78,x+s*r*1.12,1-r*.88,z);
+    }
+    line2(x-.76*r,1-r*.45,x+.76*r,1-r*.45,z);
+  }
+  for(let j=0;j<40;j++){
+    let x=j*37%126-63,y=5+fmodf(2*t+j*13,19.);
+    if(fabsf(x)>12||y>13) line2(x,y,x+3+2*sinf(j+t*3),y,y-10);
+  }
+  for(let j=0;j<19;j++){
+    let a=fmodf(j*43+9*t,142.)-71,b=fmodf(j*17+6*t,52.)-26;
+    line2(a,b,a+1,b+sinf(t*4+j),11);
+  }
+}
+function oracle(t){
+  let open=fminf(1,abs(fmodf(t,4.7)-3.8)*4),x=12*tanhf(3*sinf(1.6*t)),y=2*cosf(2*t);
+  for(let i=-45;i<=45;i++){
+    let h=(1-i*i/2025.)*17*open;
+    for(let s=-1;s<=1;s+=2){
+      point3(i,h*s,9);point3(i,h*s+s,9);
+      if(i%5==0) line2(i,s*h,i+i*.08,s*(h+4),-10);
+    }
+    for(let j=-16;j<=16;j++){
+      let r=sqrtf((i-x)*(i-x)+(j-y)*(j-y)),a=atan2(j-y,i-x);
+      if(abs(j)<h && (abs(r-14)<.6||abs(r-6)<.6||(r>7&&r<13&&cosf(a*23+2*t+r*.42)>.73)))
+        point3(i,j,0);
+    }
+  }
+  if(open>.7) halo(x+4,y-4,2,2,13);
+  for(let s=-1;s<=1;s+=2) for(let j=0;j<3;j++){
+    let u=s*(49+j*5+2*sinf(t*3));
+    line2(u,0,u+s*3,-5,-9);line2(u,0,u+s*3,5,j==1?0:-9);
+  }
+}
+function wyrm(t){
+  for(let i=0;i<110;i++){
+    let q=i/110.,a=i*.102-t*2.6,x=40-i*.89+3*sinf(t),y=9*sinf(a),z=13*cosf(a);
+    let r=6*(1-q)+1;
+    point3(x,y-r,z);point3(x,y+r,z);point3(x,y+.4*r,z+r);
+    if(i%5==0){
+      ray3(x,y-r,z,x-4,y-r-4,z+2);
+      ray3(x,y+r,z,x-3,y,z+4);
+    }
+    if(i==0){
+      halo(x,y,8,7,z);line2(x+4,y-3,x+15,y,z);line2(x+15,y,x+14,y+4,z);
+      line2(x+14,y+4,x+5,y+5,z);line2(x+1,y-3,x+4,y-2,z+6);
+      for(let s=-1;s<=1;s+=2){
+        ray3(x,y-5,z+s*4,x-12,y-12,z+s*9);
+        for(let j=0;j<26;j++) point3(x+13-j,y+3+s*(6+3*sinf(j*.28+t*4)),z+s*10);
+      }
+    }
+  }
+  for(let i=0;i<32;i++) point3(64-fmodf(20*t+47*i,128.),i*13%47-23,i%2?12:-12);
+}
+function galaxy(t){
+  let pitch=.35+.14*sinf(.55*t);
+  for(let i=0;i<440;i++){
+    let q=(i+.5)/440,r=3+54*q;
+    let a=i%3*TWO_PI/3+q*6.6-t*(.55+.4*(1-q))+.23*sinf(i*71);
+    let x=r*cosf(a),z=r*sinf(a),y=z*pitch+1.6*cosf(i*29+t);
+    point3(x,.16*x+.73*y,z);
+  }
+  for(let j=0;j<5;j++) halo(0,0,2+j,1+j*.57,0);
+  for(let k=0;k<16;k++){
+    let a=k*43%121-60,b=k*19%43-21;
+    point3(a,b,-17);
+    if(cosf(3*t+k)>.94){line2(a-1,b,a+1,b,12);line2(a,b-2,a,b+2,12);}
+  }
+}
+function lotus(t){
+  let bloom=.5+.5*sinf(t*1.3);
+  for(let j=0;j<3;j++) for(let k=0;k<7;k++){
+    let a=k*TWO_PI/7+t*.47+j*.44;
+    for(let s=-1;s<=1;s+=2) for(let i=0;i<=39;i++){
+      let q=i/39.,w=s*6*sinf(PI*q),r=q*(9+9*j+bloom*(6+6*j));
+      let x=r*cosf(a)-w*sinf(a),z=r*sinf(a)+w*cosf(a);
+      let y=13-q*(32-5*j-10*bloom)+6*sinf(PI*q)+.25*z;
+      point3(x,y,z);
+    }
+  }
+  for(let k=0;k<20;k++){
+    let q=fmodf(.16*t+k*.638,1.);
+    point3((k%2?1:-1)*(25+k*17%33+4*cosf(k+t)),21-45*q,12*sinf(k+t));
+  }
+}
+function renderScene(id,t){
+  
+  switch(id){
+    case 1:rush(t);break;
+    case 2:saturn(t);break;
+    case 3:abyss(t);break;
+    case 4:slip(t);break;
+    case 5:shrine(t);break;
+    case 6:oracle(t);break;
+    case 7:wyrm(t);break;
+    case 8:galaxy(t);break;
+    case 9:lotus(t);break;
+  }
+}
+
+const ctx=view.getContext('2d');let t=1.2,last=0,run=true;
+'Sunset Run,Saturn,Midnight Drift,Slipstream,Floating Shrine,Oracle,Sky Serpent,Spiral Galaxy,Lotus'.split(',').forEach((s,i)=>model.add(new Option((i+1)+'  '+s,i+1)))
+model.onchange=()=>{t=0};function play(b){run=b;pause.textContent=b?'Pause':'Play'}
+pause.onclick=()=>play(!run);slider.oninput=()=>{play(false);t=+slider.value}
+function tick(ms){if(run)t+=Math.min(.1,(ms-last)*.001);last=ms;slider.value=t%16;draw(+model.value,t);ctx.clearRect(0,0,128,48);for(let j=2;j>=0;j--){if(side.selectedIndex&&side.selectedIndex!=j+1)continue;ctx.fillStyle=[['#66dcff','#66dcff','#66dcff'],['#eaffff','#23def9','#307ffc'],['#53fff9','#fa4ab9','#ffad52']][tone.selectedIndex][j];planes[j].forEach((v,i)=>{if(v)ctx.fillRect(i%128,i>>7,1,1)})}requestAnimationFrame(tick)}tick(0)</script>
